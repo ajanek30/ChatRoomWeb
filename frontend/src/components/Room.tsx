@@ -17,8 +17,6 @@ export default function Room({ room, onLeave }: RoomProps) {
   const myId = socket.id;
   const me = users.find((u) => u.id === myId);
   const isOwner = me?.isOwner ?? false;
-  const ownerUser = users.find((u) => u.isOwner);
-
   // ── WebRTC ──────────────────────────────────────────────
   const { localStream, remoteStream, isStreamReady } = useWebRTC(
     socket,
@@ -62,7 +60,7 @@ export default function Room({ room, onLeave }: RoomProps) {
   }, [onLeave]);
 
   // ── Determine video stream & label ──────────────────────
-  const videoStream = localStream || remoteStream;
+  const videoStream = isOwner ? localStream : remoteStream;
   const videoLabel = me
     ? `${me.nickname}${me.isOwner ? ' (Host)' : ''}`
     : 'Wideo';
@@ -112,7 +110,7 @@ export default function Room({ room, onLeave }: RoomProps) {
           <div className="animate-slide-up">
             <VideoPlayer
               stream={videoStream}
-              muted={isOwner}
+              muted={true}
               label={videoLabel}
             />
           </div>

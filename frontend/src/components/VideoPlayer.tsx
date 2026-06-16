@@ -13,8 +13,18 @@ export default function VideoPlayer({ stream, muted = false, label }: VideoPlaye
     const video = videoRef.current;
     if (!video) return;
 
+    video.muted = muted;
+    video.playsInline = true;
+    video.autoplay = true;
+
     if (stream) {
       video.srcObject = stream;
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise.catch((err) => {
+          console.warn('[VideoPlayer] autoplay blocked:', err);
+        });
+      }
     } else {
       video.srcObject = null;
     }
@@ -24,7 +34,7 @@ export default function VideoPlayer({ stream, muted = false, label }: VideoPlaye
         video.srcObject = null;
       }
     };
-  }, [stream]);
+  }, [stream, muted]);
 
   return (
     <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-gray-900/80 border border-white/10 shadow-2xl group">

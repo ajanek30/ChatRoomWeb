@@ -23,6 +23,7 @@ export function useWebRTC(
 
   const peersRef = useRef<Map<string, SimplePeer.Instance>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
+  const pendingGuestIdsRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
 
   // ── Cleanup helper ──────────────────────────────────────
@@ -49,8 +50,63 @@ export function useWebRTC(
     }
   }, []);
 
-  // ── Initialize local stream for all users ─────────────────
+  const createPeerForGuest = useCallback(
+    (guestId: string) => {
+      if (!localStream) {
+        pendingGuestIdsRef.current.add(guestId);
+        return;
+      }
+
+      if (peersRef.current.has(guestId)) return;
+
+      console.debug('[WebRTC] Owner creating peer for guest', guestId);
+      const peer = new SimplePeer({
+        initiator: true,
+        trickle: true,
+        stream: localStream,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+          ],
+        },
+      });
+
+      peer.on('signal', (signal) => {
+        console.debug('[WebRTC] Owner signal', guestId, signal);
+        const data = signal as Record<string, unknown>;
+        if (data.type === 'offer') {
+          socket.emit('signal:offer', {
+            targetSocketId: guestId,
+            signal,
+          });
+        } else if (data.candidate) {
+          socket.emit('signal:ice-candidate', {
+            targetSocketId: guestId,
+            signal,
+          });
+        }
+      });
+
+      peer.on('error', (err) => {
+        console.error(`[WebRTC] Owner peer error (${guestId}):`, err);
+        destroyPeer(guestId);
+      });
+
+      peer.on('close', () => {
+        destroyPeer(guestId);
+      });
+
+      peersRef.current.set(guestId, peer);
+      pendingGuestIdsRef.current.delete(guestId);
+    },
+    [destroyPeer, localStream, socket],
+  );
+
+  // ── Initialize local stream only for the owner ──────────
   useEffect(() => {
+    if (!isOwner) return;
+
     let cancelled = false;
 
     const initLocalStream = async () => {
@@ -79,11 +135,11 @@ export function useWebRTC(
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isOwner]);
 
   // ── OWNER: Create peers for guests ──────────────────────
   useEffect(() => {
-    if (!isOwner || !localStreamRef.current) return;
+    if (!isOwner) return;
 
     const mySocketId = socket.id;
     const guestUsers = users.filter(
@@ -94,53 +150,16 @@ export function useWebRTC(
     peersRef.current.forEach((_peer, socketId) => {
       if (!guestUsers.find((u) => u.id === socketId)) {
         destroyPeer(socketId);
+        pendingGuestIdsRef.current.delete(socketId);
       }
     });
 
-    // Create peers for new guests
+    // Create peers for new guests when the owner is ready
     guestUsers.forEach((guest) => {
       if (peersRef.current.has(guest.id)) return;
-
-      const peer = new SimplePeer({
-        initiator: true,
-        trickle: true,
-        stream: localStreamRef.current!,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-          ],
-        },
-      });
-
-      peer.on('signal', (signal) => {
-        // Differentiate between offer/answer/ICE candidate
-        const data = signal as Record<string, unknown>;
-        if (data.type === 'offer') {
-          socket.emit('signal:offer', {
-            targetSocketId: guest.id,
-            signal,
-          });
-        } else if (data.candidate) {
-          socket.emit('signal:ice-candidate', {
-            targetSocketId: guest.id,
-            signal,
-          });
-        }
-      });
-
-      peer.on('error', (err) => {
-        console.error(`[WebRTC] Owner peer error (${guest.id}):`, err);
-        destroyPeer(guest.id);
-      });
-
-      peer.on('close', () => {
-        destroyPeer(guest.id);
-      });
-
-      peersRef.current.set(guest.id, peer);
+      createPeerForGuest(guest.id);
     });
-  }, [isOwner, users, socket, destroyPeer]);
+  }, [createPeerForGuest, destroyPeer, isOwner, localStream, socket.id, users]);
 
   // ── OWNER: Handle signal:answer from guests ─────────────
   useEffect(() => {
@@ -183,6 +202,7 @@ export function useWebRTC(
       fromSocketId: string;
       signal: unknown;
     }) => {
+      console.debug('[WebRTC] Guest received offer from', payload.fromSocketId);
       // Destroy existing peer if any (reconnect scenario)
       destroyPeer(payload.fromSocketId);
 
@@ -214,6 +234,7 @@ export function useWebRTC(
       });
 
       peer.on('stream', (stream) => {
+        console.debug('[WebRTC] Guest got remote stream from', payload.fromSocketId, stream);
         if (mountedRef.current) {
           setRemoteStream(stream);
           setIsStreamReady(true);
@@ -256,6 +277,7 @@ export function useWebRTC(
       socket.off('signal:ice-candidate', handleIceCandidate);
     };
   }, [isOwner, socket, destroyPeer]);
+
 
   // ── Global cleanup on unmount ───────────────────────────
   useEffect(() => {
