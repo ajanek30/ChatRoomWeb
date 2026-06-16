@@ -8,6 +8,12 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shared': path.resolve(__dirname, '../shared'),
+      // Node core module polyfills for browser (used by simple-peer)
+      events: 'events',
+      util: 'util/',
+      stream: 'stream-browserify',
+      buffer: 'buffer',
+      process: 'process/browser',
     },
   },
   server: {
@@ -21,6 +27,13 @@ export default defineConfig({
   },
   optimizeDeps: {
     // Pre-bundle simple-peer and its Node.js-style dependencies
-    include: ['simple-peer', 'buffer', 'process'],
+    include: [
+      'simple-peer',
+      'buffer',
+      'process',
+      'stream-browserify',
+      'events',
+      'util',
+    ],
   },
 });

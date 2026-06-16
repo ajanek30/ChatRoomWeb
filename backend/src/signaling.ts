@@ -299,4 +299,28 @@ export function registerSignalingHandlers(
       socket.emit('room:error', message);
     }
   });
+
+  // ----------------------------------------------------------
+  // signal:ice-candidate — relay ICE candidate to target peer
+  // ----------------------------------------------------------
+  socket.on('signal:ice-candidate', (payload: SignalPayload) => {
+    try {
+      const { targetSocketId, signal } = payload;
+
+      const targetSocket = io.sockets.sockets.get(targetSocketId);
+      if (!targetSocket) {
+        // ICE candidates can arrive late; silently ignore
+        return;
+      }
+
+      targetSocket.emit('signal:ice-candidate', {
+        fromSocketId: socket.id,
+        signal,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to relay ICE candidate.';
+      socket.emit('room:error', message);
+    }
+  });
 }

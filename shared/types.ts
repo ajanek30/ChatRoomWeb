@@ -58,6 +58,10 @@ export interface SignalPayload {
   signal: unknown;
 }
 
+export interface ReadyPayload {
+  targetSocketId: string;
+}
+
 // ============================================================
 // Socket.IO Typed Events
 // ============================================================
@@ -73,7 +77,7 @@ export interface ServerToClientEvents {
   'signal:offer': (payload: { fromSocketId: string; signal: unknown }) => void;
   'signal:answer': (payload: { fromSocketId: string; signal: unknown }) => void;
   'signal:ice-candidate': (payload: { fromSocketId: string; signal: unknown }) => void;
-  'signal:owner-ready': () => void;
+  'signal:ready': (payload: { fromSocketId: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -85,4 +89,5 @@ export interface ClientToServerEvents {
   'signal:offer': (payload: SignalPayload) => void;
   'signal:answer': (payload: SignalPayload) => void;
   'signal:ice-candidate': (payload: SignalPayload) => void;
+  'signal:ready': (payload: ReadyPayload) => void;
 }
