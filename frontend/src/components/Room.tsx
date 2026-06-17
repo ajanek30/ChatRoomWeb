@@ -17,6 +17,7 @@ export default function Room({ room, onLeave }: RoomProps) {
   const myId = socket.id;
   const me = users.find((u) => u.id === myId);
   const isOwner = me?.isOwner ?? false;
+  const ownerUser = users.find((u) => u.isOwner);
   // ── WebRTC ──────────────────────────────────────────────
   const { localStream, remoteStream, isStreamReady } = useWebRTC(
     socket,
@@ -59,10 +60,18 @@ export default function Room({ room, onLeave }: RoomProps) {
     onLeave();
   }, [onLeave]);
 
+  // ── Reactions (guest) ───────────────────────────────────
+  const handleReact = useCallback(() => {
+    // send a '+' as a chat message to the room
+    socket.emit('chat:message', { roomId: room.id, text: '+' });
+  }, [room.id]);
+
   // ── Determine video stream & label ──────────────────────
   const videoStream = isOwner ? localStream : remoteStream;
-  const videoLabel = me
-    ? `${me.nickname}${me.isOwner ? ' (Host)' : ''}`
+  const videoLabel = isOwner
+    ? `${me?.nickname ?? 'Host'} (Host)`
+    : ownerUser
+    ? `${ownerUser.nickname} (Host)`
     : 'Wideo';
 
   return (
@@ -107,12 +116,21 @@ export default function Room({ room, onLeave }: RoomProps) {
         {/* ── Left: Video + Chat ───────────────────────────── */}
         <div className="lg:col-span-3 flex flex-col gap-4 lg:gap-6 min-h-0">
           {/* Video */}
-          <div className="animate-slide-up">
+          <div className="animate-slide-up relative">
             <VideoPlayer
               stream={videoStream}
               muted={true}
               label={videoLabel}
             />
+            {!isOwner && (
+              <button
+                onClick={handleReact}
+                title="Reakcja +"
+                className="absolute bottom-4 right-4 bg-white/10 hover:bg-white/20 text-white rounded-full w-10 h-10 flex items-center justify-center text-xl font-bold shadow-lg"
+              >
+                +
+              </button>
+            )}
           </div>
 
           {/* Chat */}
